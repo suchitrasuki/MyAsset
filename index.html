@@ -196,7 +196,7 @@ const flat=t=>Object.fromEntries(Object.entries(t||{}).flatMap(([k,x])=>/^\d{4}-
 /* ---------- Google Sheet ---------- */
 const SV='Google Sheets';
 // ใช้เมื่อเปิดบน GitHub Pages: OAuth Client ID เป็นค่าสาธารณะ ไม่ใช่รหัสลับ ห้ามใส่ client secret
-const GOOGLE_CLIENT_ID='';
+const GOOGLE_CLIENT_ID='22809483945-a2eoi46rei2j74dtsqgg39te5fqs5v7m.apps.googleusercontent.com';
 const SCOPE='https://www.googleapis.com/auth/spreadsheets';
 const DENIED=['server_not_connected','needs_reauth','not_in_manifest','consent_required','user_changed','blocked_by_policy','selection_required','forbidden','not_found','api_off'];
 const explain=e=>e?.say||({login:'หมดเวลาเข้าสู่ระบบ กดเข้าสู่ระบบด้วย Google อีกครั้ง',popup:'หน้าต่างเข้าสู่ระบบไม่เปิดหรือถูกปิดไป ลองอีกครั้ง',scope:'ต้องติ๊กอนุญาตให้แก้ไข Google Sheets ในหน้าต่างเข้าสู่ระบบ',forbidden:'บัญชี Google นี้ไม่มีสิทธิ์อ่านหรือแก้ไขชีต',not_found:'ไม่พบชีตนี้ ตรวจลิงก์อีกครั้ง',api_off:'ยังไม่ได้เปิด Google Sheets API ในโปรเจกต์ Google Cloud',rate:'ใช้งานถี่เกินไป รอสักครู่แล้วลองใหม่',selection_required:'เลือกบัญชี Google Sheets ที่เป็นเจ้าของชีต แล้วกดโหลดจากชีตใหม่',server_not_connected:'ยังไม่ได้เชื่อม Google Sheets ตรวจที่ Settings แล้ว Connectors ใน claude.ai',needs_reauth:'การเชื่อม Google Sheets หมดอายุ เชื่อมใหม่ที่ Settings แล้ว Connectors ใน claude.ai',not_in_manifest:'หน้านี้ยังไม่ได้รับอนุญาตให้ใช้ Google Sheets',consent_required:'หน้านี้ยังไม่ได้รับอนุญาตให้ใช้ Google Sheets',blocked_by_policy:'บัญชีนี้ใช้ Google Sheets จากหน้านี้ไม่ได้',tool_error:'Google Sheet ไม่รับคำสั่ง ตรวจว่าเลือกบัญชี Google ที่เป็นเจ้าของชีต',response_too_large:'ชีตมีข้อมูลมากเกินกว่าที่แอปจะโหลดได้ในครั้งเดียว'})[e?.code]||'ติดต่อ Google Sheet ไม่ได้ ลองอีกครั้ง';
