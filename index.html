@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>บัญชีและสินทรัพย์ของเรา</title>
-<meta name="claude:search" content="สมุดบัญชีรายรับรายจ่ายส่วนตัวภาษาไทย จดรายวัน ดูสรุปรายเดือนและรายปี พร้อมทะเบียนสินทรัพย์ หนี้สิน และกรมธรรม์ประกันชีวิตและสุขภาพ. A Thai personal finance tracker: expense ledger, net worth and insurance policy register, with a blue header, five tabs, entry forms and bar charts.">
+<meta name="claude:search" content="สมุดบัญชีรายรับรายจ่ายส่วนตัวภาษาไทยที่บันทึกลง Google Sheet จดรายวัน ดูสรุปรายเดือนและรายปี พร้อมทะเบียนสินทรัพย์ หนี้สิน และกรมธรรม์ประกันชีวิตและสุขภาพ. A Thai personal finance tracker: expense ledger, net worth and insurance policy register, with a blue header, five tabs, entry forms and bar charts.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
 <style>
@@ -76,6 +76,8 @@ tfoot td{font-weight:600}
 dialog{border:0;border-radius:14px;background:var(--bg);color:var(--ink);width:min(640px,calc(100vw - 24px));max-height:90vh;padding:20px;overflow:auto}
 dialog::backdrop{background:#0009}
 #fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:16px}.wide{grid-column:1/-1}
+#warn{background:var(--panel);border-radius:12px;padding:14px 18px;margin:0 0 20px;white-space:pre-line}
+footer a{display:inline-flex;align-items:center;min-height:44px;color:var(--act)}
 #err{color:var(--out);margin:0 0 10px}
 #toast{position:fixed;z-index:9;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:10px;display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100vw - 32px)}
 #toast button{background:none;border-color:currentColor;flex:none}
@@ -93,6 +95,7 @@ footer{border-top:1px solid var(--line);padding-block:20px 48px}
   </nav>
 </div></header>
 <main class="wrap">
+  <p id="warn" role="alert" hidden></p>
   <div id="v-day">
     <div class="step"><button class="sq" data-step="-1" aria-label="วันก่อนหน้า">‹</button><h2 id="dayT"></h2><input type="date" id="dayPick" aria-label="เลือกวันที่"><button data-today>วันนี้</button><button class="sq" data-step="1" aria-label="วันถัดไป">›</button></div>
     <dl class="sum" id="daySum"></dl>
@@ -120,7 +123,7 @@ footer{border-top:1px solid var(--line);padding-block:20px 48px}
   <div id="v-assets" hidden><div class="step"><h2>สินทรัพย์และหนี้สิน</h2><button class="go" data-new="assets">เพิ่มรายการ</button></div><div id="assetBody"></div></div>
   <div id="v-insurance" hidden><div class="step"><h2>ประกันชีวิตและสุขภาพ</h2><button class="go" data-new="policies">เพิ่มกรมธรรม์</button></div><div id="polBody"></div></div>
 </main>
-<footer><div class="wrap acts"><button id="csv">ส่งออกรายรับรายจ่าย (CSV)</button><button id="backup">สำรองข้อมูลทั้งหมด</button><button id="restore">กู้คืนจากไฟล์สำรอง</button><input id="file" type="file" accept=".json,application/json" hidden></div></footer>
+<footer><div class="wrap acts"><button id="reload" hidden>โหลดจากชีตใหม่</button><a id="open" target="_blank" rel="noopener" hidden>เปิด Google Sheet</a><button id="csv">ส่งออกรายรับรายจ่าย (CSV)</button><button id="backup">สำรองข้อมูลทั้งหมด</button><button id="restore">กู้คืนจากไฟล์สำรอง</button><input id="file" type="file" accept=".json,application/json" hidden></div></footer>
 <dialog id="dlg" aria-labelledby="dlgT"><form id="form" novalidate><h2 id="dlgT"></h2><div id="fields"></div><p id="err" role="alert"></p><div class="acts"><button class="go">บันทึก</button><button type="button" id="cancel">ยกเลิก</button><button type="button" id="del" style="margin-left:auto">ลบ</button></div></form></dialog>
 <div id="toast" role="status" hidden><span></span><button type="button">เลิกทำ</button></div>
 <div id="tip" hidden></div>
@@ -135,7 +138,8 @@ const at=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d||1)};
 const okDate=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&iso(at(s))===s;
 const fmt=(s,o)=>at(s).toLocaleDateString('th-TH-u-ca-buddhist',o);
 const dShort=s=>okDate(s||'')?fmt(s,{day:'numeric',month:'short',year:'2-digit'}):'';
-const baht=n=>(Object.is(n,-0)?0:n).toLocaleString('th-TH',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});
+const bahtOf=n=>(Object.is(n,-0)?0:n).toLocaleString('th-TH',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});
+const baht=bahtOf;
 const short=n=>n.toLocaleString('en',{notation:n>=1e4?'compact':'standard',maximumFractionDigits:1});
 const add=(l,f=x=>x.a)=>l.reduce((s,x)=>s+Math.round((f(x)||0)*100),0)/100;
 // อ่านตัวเลขที่พิมพ์ รองรับลูกน้ำและเลขไทย
@@ -149,58 +153,128 @@ const FREQ={m:['รายเดือน',12],q:['ราย 3 เดือน',4
 // [ชื่อฟิลด์, ป้าย, ชนิด, จำเป็น, ตัวเลือก]
 const F={
  tx:[['t','ประเภท','select',1,[['out','รายจ่าย'],['in','รายรับ']]],['a','จำนวนเงิน (บาท)','num',1],['d','วันที่','date',1],['c','หมวด','text',1],['n','บันทึกช่วยจำ','area']],
- assets:[['k','ประเภท','select',1,KINDS.map(x=>[x,x])],['name','ชื่อรายการ','text',1],['v','มูลค่าปัจจุบัน / ยอดหนี้คงเหลือ (บาท)','num',1],['cost','ต้นทุนที่ซื้อ (บาท)','num'],['asOf','มูลค่า ณ วันที่','date',1],['who','ชื่อเจ้าของ','text'],['at','ธนาคาร / สถาบัน / ที่ตั้ง','text'],['ref','เลขอ้างอิง (แนะนำ 4 ตัวท้าย)','text'],['n','บันทึก','area']],
+ assets:[['k','ประเภท','select',1,KINDS.map(x=>[x,x])],['name','ชื่อรายการ','text',1],['v','มูลค่าปัจจุบัน / ยอดหนี้คงเหลือ (บาท)','num',1],['cost','ต้นทุนที่ซื้อ (บาท)','num'],['asOf','มูลค่า ณ วันที่','date'],['who','ชื่อเจ้าของ','text'],['at','ธนาคาร / สถาบัน / ที่ตั้ง','text'],['ref','เลขอ้างอิง (แนะนำ 4 ตัวท้าย)','text'],['n','บันทึก','area']],
  policies:[['k','ประเภท','select',1,['ประกันชีวิต','ประกันสุขภาพ','ชีวิตพ่วงสุขภาพ','โรคร้ายแรง','อุบัติเหตุ','สะสมทรัพย์','บำนาญ','ควบการลงทุน','ประกันกลุ่ม','อื่นๆ'].map(x=>[x,x])],['co','บริษัทประกัน','text',1],['name','ชื่อแบบประกัน','text',1],['no','เลขกรมธรรม์','text'],['who','ผู้เอาประกัน','text'],['ben','ผู้รับประโยชน์','text'],['life','ทุนประกันชีวิต (บาท)','num'],['health','วงเงินสุขภาพต่อปี (บาท)','num'],['room','ค่าห้องต่อวัน (บาท)','num'],['ci','ทุนโรคร้ายแรง (บาท)','num'],['prem','เบี้ยต่องวด (บาท)','num'],['fq','งวดชำระ','select',1,Object.entries(FREQ).map(([k,v])=>[k,v[0]])],['due','ครบกำหนดชำระครั้งถัดไป','date'],['start','เริ่มคุ้มครอง','date'],['end','สิ้นสุดความคุ้มครอง','date'],['cash','มูลค่าเวนคืนปัจจุบัน (บาท)','num'],['agent','ตัวแทน / เบอร์ติดต่อ','text'],['n','ความคุ้มครองเพิ่มเติม','area']]};
 const TITLE={tx:'รายการรับจ่าย',assets:'สินทรัพย์หรือหนี้สิน',policies:'กรมธรรม์'};
 const VIEWS=['day','month','year','assets','insurance'];
 
-const D={tx:{},assets:{},policies:{}}; // tx: เดือน -> id -> รายการ (null = ลบแล้ว)
+// คอลัมน์ในแต่ละแท็บของชีต ต้องตรงกับหัวตาราง: [ฟิลด์, หัวตาราง]
+const TAB={
+ tx:['รายรับรายจ่าย',[['d','วันที่'],['t','ประเภท'],['c','หมวด'],['a','จำนวนเงิน'],['n','บันทึก'],['id','รหัส'],['p','รหัสกรมธรรม์']]],
+ assets:['สินทรัพย์',[['k','ประเภท'],['name','ชื่อรายการ'],['v','มูลค่าปัจจุบัน'],['cost','ต้นทุน'],['asOf','มูลค่า ณ วันที่'],['who','เจ้าของ'],['at','สถาบันหรือที่ตั้ง'],['ref','เลขอ้างอิง'],['n','บันทึก'],['id','รหัส']]],
+ policies:['ประกัน',[['k','ประเภท'],['co','บริษัทประกัน'],['name','ชื่อแบบประกัน'],['no','เลขกรมธรรม์'],['who','ผู้เอาประกัน'],['ben','ผู้รับประโยชน์'],['life','ทุนประกันชีวิต'],['health','วงเงินสุขภาพต่อปี'],['room','ค่าห้องต่อวัน'],['ci','ทุนโรคร้ายแรง'],['prem','เบี้ยต่องวด'],['fq','งวดชำระ'],['due','ครบกำหนดชำระ'],['start','เริ่มคุ้มครอง'],['end','สิ้นสุดคุ้มครอง'],['cash','มูลค่าเวนคืน'],['agent','ตัวแทน'],['n','ความคุ้มครองเพิ่มเติม'],['day','จ่ายทุกวันที่'],['id','รหัส']]]};
+const LABEL={t:{out:'รายจ่าย',in:'รายรับ'},fq:Object.fromEntries(Object.entries(FREQ).map(([k,v])=>[k,v[0]]))};
+const typeOf=(c,k)=>k==='day'?'int':F[c].find(f=>f[0]===k)?.[2];
+
+const D={tx:{},assets:{},policies:{}}; // แท็บ -> id -> รายการ
 const S={cur:today(),follow:true,type:'out',cat:'',dlg:null};
-let store=null, toastT, undoFn;
-const items=()=>Object.values(D.tx).flatMap(m=>Object.entries(m).filter(([,x])=>x).map(([id,x])=>({...x,id}))).sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:a.id<b.id?1:-1);
+let store=null, ready=false, toastT, undoFn;
+const items=()=>rows('tx').sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:a.id<b.id?1:-1);
 const rows=c=>Object.entries(D[c]).map(([id,x])=>({...x,id}));
 const active=p=>!p.end||p.end>=today();
 
 /* ---------- ที่เก็บข้อมูล ---------- */
 function setStatus(t){$('status').textContent=t}
 function localStore(){
-  const K='myasset-v1',read=()=>{const o=JSON.parse(localStorage.getItem(K)||'{}');for(const c in D)D[c]=o[c]||{}};
-  const save=()=>localStorage.setItem(K,JSON.stringify(D));
-  read();addEventListener('storage',e=>{if(e.key===K){read();draw()}});
+  const K='myasset-v1',read=()=>{const o=JSON.parse(localStorage.getItem(K)||'{}');for(const c in D)D[c]=o[c]||{};D.tx=flat(D.tx)};
+  const apply=ops=>{for(const{c,id,v}of ops)if(v)D[c][id]=v;else delete D[c][id]};
+  read();ready=true;addEventListener('storage',e=>{if(e.key===K){read();draw()}});
   setStatus('เก็บเฉพาะในเบราว์เซอร์นี้');
-  return{async tx(m,o){read();D.tx[m]={...D.tx[m],...o};save();draw()},async put(c,id,v){read();if(v)D[c][id]=v;else delete D[c][id];save();draw()}};
+  return{async commit(ops){read();apply(ops);localStorage.setItem(K,JSON.stringify(D));draw()}};
 }
-function cloudStore(db,id){
-  const base='data/users/'+id+'/lists/',col=c=>db.collection(base+c),live=new Set();let dead=false,busy=0,late=false,q=Promise.resolve();
-  const say=()=>setStatus(dead?'การเชื่อมต่อขาด กรุณาเปิดหน้านี้ใหม่':busy?'กำลังบันทึก…':live.size===3?'บันทึกในบัญชี Claude ของคุณ':late?'ยังติดต่อที่เก็บข้อมูลไม่ได้ ตัวเลขอาจไม่ล่าสุด':'กำลังเปิดข้อมูล…');
-  setTimeout(()=>{late=true;say()},10000);
-  for(const c in D)col(c).onSnapshot(s=>{
-    D[c]=Object.fromEntries(s.docs.map(d=>[d.id,c==='tx'?d.data().items||{}:d.data()]));
-    if(!s.metadata.fromCache)live.add(c);say();draw();
-  },()=>{dead=true;say()});
-  // เขียนทีละคำสั่งตามลำดับ
-  const run=f=>{busy++;say();const p=q.then(f).finally(()=>{busy--;say()});q=p.catch(()=>{});return p};
-  return{tx:(m,o)=>run(async()=>{const r=col('tx').doc(m);try{await r.update({items:o})}catch(e){
-      if(e.code!=='invalid_argument')throw e;
-      const s=await r.get();if(s.exists||s.metadata.fromCache)throw e;await r.set({items:o})}}),
-    put:(c,id,v)=>run(()=>v?col(c).doc(id).set(v):col(c).doc(id).delete())};
+// ข้อมูลรุ่นแรกเก็บรายการแยกตามเดือน
+const flat=t=>Object.fromEntries(Object.entries(t||{}).flatMap(([k,x])=>/^\d{4}-\d\d$/.test(k)?Object.entries(x):[[k,x]]).filter(x=>x[1]));
+
+/* ---------- Google Sheet ---------- */
+const SV='Google Sheets';
+const DENIED=['server_not_connected','needs_reauth','not_in_manifest','consent_required','user_changed','blocked_by_policy','selection_required'];
+const explain=e=>e?.say||({selection_required:'เลือกบัญชี Google Sheets ที่เป็นเจ้าของชีต แล้วกดโหลดจากชีตใหม่',server_not_connected:'ยังไม่ได้เชื่อม Google Sheets ตรวจที่ Settings แล้ว Connectors ใน claude.ai',needs_reauth:'การเชื่อม Google Sheets หมดอายุ เชื่อมใหม่ที่ Settings แล้ว Connectors ใน claude.ai',not_in_manifest:'หน้านี้ยังไม่ได้รับอนุญาตให้ใช้ Google Sheets',consent_required:'หน้านี้ยังไม่ได้รับอนุญาตให้ใช้ Google Sheets',blocked_by_policy:'บัญชีนี้ใช้ Google Sheets จากหน้านี้ไม่ได้',tool_error:'Google Sheet ไม่รับคำสั่ง ตรวจว่าเลือกบัญชี Google ที่เป็นเจ้าของชีต',response_too_large:'ชีตมีข้อมูลมากเกินกว่าที่แอปจะโหลดได้ในครั้งเดียว'})[e?.code]||'ติดต่อ Google Sheet ไม่ได้ ลองอีกครั้ง';
+const toSerial=d=>{const[y,m,q]=d.split('-').map(Number);return Date.UTC(y,m-1,q)/864e5+25569};
+const fromSerial=n=>new Date((n-25569)*864e5).toISOString().slice(0,10);
+const hash=t=>{let h=5381;for(const c of t)h=(h*33^c.codePointAt())>>>0;return h.toString(36)};
+function parseTab(c,values){
+  const[tab,cols]=TAB[c],head=values?.[0]||[];
+  if(cols.some(([,h],i)=>String(head[i]??'').trim()!==h))throw{say:`หัวตารางในแท็บ${tab}ถูกเปลี่ยน แอปจึงหยุดอ่านและเขียนเพื่อไม่ให้ข้อมูลเสีย`};
+  const out={},pos={},bad=[],seen={};
+  values.forEach((cells,i)=>{if(!i||!cells.some((x,j)=>cols[j]&&cols[j][0]!=='id'&&String(x).trim()))return;
+    const raw={};cols.forEach(([k],j)=>{let v=String(cells[j]??'').trim();
+      if(LABEL[k])v=Object.keys(LABEL[k]).find(x=>LABEL[k][x]===v)||(v?'?':'');
+      if(typeOf(c,k)==='date'&&/^\d{5}$/.test(v))v=fromSerial(+v);raw[k]=v});
+    try{const o=check(c,raw);if(raw.p)o.p=raw.p;if(+raw.day)o.day=+raw.day;
+      // แถวที่พิมพ์เองในชีตไม่มีรหัส ใช้รหัสจากเนื้อหาแทนจนกว่าจะถูกแก้ผ่านแอป
+      let id=raw.id;if(!/^[\w-]{1,60}$/.test(id)||out[id]){const h=hash(cells.join('\u0001'));seen[h]=(seen[h]||0)+1;id='x'+h+'_'+seen[h]}
+      out[id]=o;pos[id]={row:i,noId:raw.id!==id};
+    }catch(e){bad.push(`แท็บ${tab} แถว ${i+1}: ${e.message}`)}});
+  return{out,pos,bad};
+}
+function cellOf(c,k,v){
+  if(v===undefined||v===null||v==='')return{};
+  if(LABEL[k])v=LABEL[k][v];const t=typeOf(c,k);
+  if(t==='date')return{userEnteredValue:{numberValue:toSerial(v)},userEnteredFormat:{numberFormat:{type:'DATE',pattern:'yyyy-mm-dd'}}};
+  if(t==='num')return{userEnteredValue:{numberValue:v},userEnteredFormat:{numberFormat:{type:'NUMBER',pattern:'#,##0.00'}}};
+  if(t==='int')return{userEnteredValue:{numberValue:v}};
+  return{userEnteredValue:{stringValue:String(v)},userEnteredFormat:{numberFormat:{type:'TEXT'}}};
+}
+const FM='userEnteredValue,userEnteredFormat.numberFormat';
+function sheetStore(mcp,sid){
+  let ids=null,busy=0,q=Promise.resolve(),last=0,err='',unsure=false;const bad={};
+  const call=async(t,o,w)=>{const x=await mcp.callTool(SV,t,{spreadsheetId:sid,...o},w?undefined:{cache:false});const p=x.payload;return p?.content&&!Array.isArray(p.content)?p.content:p||{}};
+  const say=t=>setStatus(err||t||(busy?'กำลังบันทึก…':ready?'บันทึกใน Google Sheet':'กำลังโหลดจาก Google Sheet…'));
+  const get=async c=>{const[tab,cols]=TAB[c],r=await call('get_values',{range:`'${tab}'!A:${String.fromCharCode(64+cols.length)}`});const p=parseTab(c,r.values);D[c]=p.out;bad[c]=p.bad;return p.pos};
+  const warn=()=>{const l=Object.values(bad).flat();$('warn').hidden=!l.length;$('warn').textContent=l.length?`มี ${l.length} แถวในชีตที่แอปอ่านไม่ได้ จึงยังไม่รวมในยอดของแอป\n`+l.slice(0,5).join('\n')+(l.length>5?'\n…':''):''};
+  const load=async()=>{
+    if(!ids){const r=await call('get_spreadsheet',{fields:['sheets.properties']}),m=Object.fromEntries((r.sheets||[]).map(x=>[x.properties.title,x.properties.sheetId??0]));
+      const miss=Object.values(TAB).find(([t])=>!(t in m));if(miss)throw{say:`ไม่พบแท็บ${miss[0]}ในชีต`};ids=Object.fromEntries(Object.entries(TAB).map(([c,[t]])=>[c,m[t]]))}
+    await Promise.all(Object.keys(D).map(get));ready=true;last=Date.now();err='';warn();
+  };
+  const fail=e=>{err=explain(e);if(e?.say||DENIED.includes(e?.code)){ready=false;for(const c in D)D[c]={}}};
+  const line=f=>{const p=q.then(f);q=p.catch(()=>{});return p};
+  const same=(a,b)=>!!a&&[...new Set([...Object.keys(a),...Object.keys(b)])].every(k=>(a[k]??'')===(b[k]??''));
+  const write=async ops=>{
+    if(unsure){await load();unsure=false}
+    const pos={},had=ops.map(o=>!!D[o.c][o.id]);for(const c of new Set(ops.filter((o,i)=>!o.v||had[i]).map(o=>o.c)))pos[c]=await get(c);
+    const upd=[],app={},del=[];
+    for(const[n,{c,id,v}]of ops.entries()){const sheetId=ids[c],cols=TAB[c][1],at=pos[c]?.[id],old=D[c][id];
+      if(!v){if(at)del.push({sheetId,row:at.row});continue}
+      const now={...v,id};
+      if(at)cols.forEach(([k],i)=>{ // เขียนเฉพาะช่องที่เปลี่ยน สูตรที่ใส่เองในช่องอื่นจึงยังอยู่
+        if(k==='id'?at.noId:(old[k]??'')!==(now[k]??''))upd.push({updateCells:{range:{sheetId,startRowIndex:at.row,endRowIndex:at.row+1,startColumnIndex:i,endColumnIndex:i+1},rows:[{values:[cellOf(c,k,now[k])]}],fields:FM}})});
+      else if(had[n])throw{say:'รายการนี้ถูกลบหรือเปลี่ยนในชีตแล้ว ปิดแล้วเปิดใหม่อีกครั้ง'};
+      else(app[sheetId]??=[]).push({values:cols.map(([k])=>cellOf(c,k,now[k]))});
+    }
+    del.sort((a,b)=>b.row-a.row);
+    const reqs=[...upd,...Object.entries(app).map(([s,rows])=>({appendCells:{sheetId:+s,rows,fields:FM}})),...del.map(d=>({deleteDimension:{range:{sheetId:d.sheetId,dimension:'ROWS',startIndex:d.row,endIndex:d.row+1}}}))];
+    if(reqs.length)try{await call('update_spreadsheet',{requests:reqs},1)}catch(e){
+      // คำตอบหายระหว่างทาง: ดูในชีตก่อนว่าบันทึกไปแล้วหรือยัง จะได้ไม่ซ้ำ
+      if(e.code==='tool_error'||DENIED.includes(e.code))throw e;
+      unsure=true;await load();unsure=false;if(ops.every(o=>o.v?same(D[o.c][o.id],o.v):!D[o.c][o.id]))return;throw e}
+    for(const{c,id,v}of ops)if(v)D[c][id]=v;else delete D[c][id];
+  };
+  const refresh=()=>line(async()=>{say('กำลังโหลดจาก Google Sheet…');try{await load()}catch(e){fail(e)}say();draw()});
+  $('reload').hidden=$('open').hidden=false;$('open').href='https://docs.google.com/spreadsheets/d/'+sid+'/edit';$('reload').onclick=refresh;
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-last>30000)refresh()});
+  refresh();
+  return{commit(ops){busy++;say();return line(()=>write(ops)).then(()=>{err=''}).catch(e=>{if(DENIED.includes(e?.code))fail(e);throw e}).finally(()=>{busy--;say();warn();draw()})}};
 }
 async function openStore(){
   if(!window.claude?.use){try{store=localStore()}catch{setStatus('เบราว์เซอร์นี้ไม่ยอมให้เก็บข้อมูล')}draw();return}
-  const slow=setTimeout(()=>setStatus('ยังติดต่อที่เก็บข้อมูลไม่ได้ กำลังรอ…'),10000);
-  const[db,user]=await Promise.all([claude.use('db'),claude.use('user')]);const id=await user?.id();clearTimeout(slow);
-  if(!db||!id){setStatus('เปิดที่เก็บข้อมูลไม่ได้ กรุณาเข้าสู่ระบบ Claude แล้วเปิดใหม่');return}
-  store=cloudStore(db,id);
+  const slow=setTimeout(()=>setStatus('ยังเปิดการเชื่อมต่อไม่ได้ กำลังรอ…'),10000);
+  const[db,user,mcp]=await Promise.all(['db','user','mcp'].map(n=>claude.use(n)));const id=await user?.id();clearTimeout(slow);
+  if(!db||!id||!mcp){setStatus('เปิดการเชื่อมต่อไม่ได้ กรุณาเข้าสู่ระบบ Claude แล้วเปิดใหม่');return}
+  // รหัสชีตเก็บเป็นค่าตั้งส่วนตัว ไม่อยู่ในโค้ด
+  const sid=(await db.doc('data/users/'+id+'/settings').get()).data()?.sheet;
+  if(!/^[\w-]{20,}$/.test(sid||'')){setStatus('ยังไม่ได้ผูก Google Sheet กับแอปนี้');return}
+  store=sheetStore(mcp,sid);
 }
-const need=()=>{if(!store)throw Error('ยังเปิดที่เก็บข้อมูลไม่ได้')};
-const saveTx=(id,x)=>{need();return store.tx(x.d.slice(0,7),{[id]:x})};
-const dropTx=(id,d)=>{need();return store.tx(d.slice(0,7),{[id]:null})};
-const why=e=>e?.code==='quota_exceeded'?'พื้นที่เก็บข้อมูลเต็ม':'บันทึกไม่สำเร็จ ลองอีกครั้ง';
+const need=()=>{if(!store||!ready)throw{say:'ยังโหลดข้อมูลไม่เสร็จ รอสักครู่'}};
+const saveTx=(id,x)=>{need();return store.commit([{c:'tx',id,v:x}])};
+const put=(c,id,v)=>{need();return store.commit([{c,id,v}])};
+const why=e=>e?.name==='QuotaExceededError'?'พื้นที่เก็บข้อมูลเต็ม':explain(e);
 
 /* ---------- วาดหน้า ---------- */
-const sums=(l,last='คงเหลือ')=>{const i=add(l.filter(x=>x.t==='in')),o=add(l.filter(x=>x.t==='out'));return`<div><dt class="dot i">รายรับ</dt><dd>${baht(i)}</dd></div><div><dt class="dot o">รายจ่าย</dt><dd>${baht(o)}</dd></div><div><dt>${last}</dt><dd>${baht(add([{a:i},{a:-o}]))}</dd></div>`};
+const sums=(l,last='คงเหลือ')=>{const i=add(l.filter(x=>x.t==='in')),o=add(l.filter(x=>x.t==='out')),baht=n=>ready?bahtOf(n):'…';return`<div><dt class="dot i">รายรับ</dt><dd>${baht(i)}</dd></div><div><dt class="dot o">รายจ่าย</dt><dd>${baht(o)}</dd></div><div><dt>${last}</dt><dd>${baht(add([{a:i},{a:-o}]))}</dd></div>`};
 const txList=(l,date)=>`<ul class="list">${l.map(x=>`<li><button class="row" data-edit="tx" data-id="${esc(x.id)}"><span>${esc(x.c)}<small>${[date&&dShort(x.d),esc(x.n)].filter(Boolean).join(' · ')}</small></span><b class="dot ${x.t==='in'?'i':'o'}">${x.t==='in'?'+':'−'}${baht(x.a)}</b></button></li>`).join('')}</ul>`;
-const empty=t=>`<p class="empty">${t}</p>`;
+const empty=t=>`<p class="empty">${ready?t:'ข้อมูลจะแสดงที่นี่เมื่อโหลดเสร็จ'}</p>`;
 const group=(l,k,f)=>{const g={};for(const x of l)(g[x[k]]??=[]).push(x);return Object.entries(g).map(([n,v])=>[n,add(v,f)]).sort((a,b)=>b[1]-a[1])};
 const bars=(g,cls)=>{const max=Math.max(...g.map(x=>x[1]),1),tot=add(g,x=>x[1]);return g.map(([n,v])=>`<div class="bar ${cls}"><div><span>${esc(n)}</span><span>${baht(v)} <span style="color:var(--soft)">(${tot?Math.round(v/tot*100):0}%)</span></span></div><i style="width:${v/max*100}%"></i></div>`).join('')};
 const nice=m=>{const p=10**Math.floor(Math.log10(m||1));return[1,2,4,5,10].map(x=>x*p).find(x=>x>=m)||p};
@@ -230,7 +304,7 @@ const draws={
   assets(){const l=rows('assets'),own=l.filter(x=>x.k!==DEBT),debt=l.filter(x=>x.k===DEBT),cash=add(rows('policies').filter(active),x=>x.cash),A=add([{a:add(own,x=>x.v)},{a:cash}]),B=add(debt,x=>x.v);
     if(!l.length&&!cash){$('assetBody').innerHTML=empty('เริ่มจากบัญชีเงินฝาก แล้วค่อยเพิ่มกองทุน ทอง บ้าน รถ และหนี้สิน ระบบจะรวมเป็นความมั่งคั่งสุทธิให้');return}
     const g=group(own,'k',x=>x.v);if(cash)g.push(['มูลค่าเวนคืนกรมธรรม์',cash]);g.sort((a,b)=>b[1]-a[1]);
-    $('assetBody').innerHTML=`<dl class="sum"><div><dt>สินทรัพย์รวม</dt><dd>${baht(A)}</dd></div><div><dt>หนี้สินรวม</dt><dd>${baht(B)}</dd></div><div><dt>ความมั่งคั่งสุทธิ</dt><dd>${baht(add([{a:A},{a:-B}]))}</dd></div></dl>${g.length?`<section><h2>สินทรัพย์อยู่ที่ไหนบ้าง</h2>${bars(g,'i')}</section>`:''}`+KINDS.filter(k=>l.some(x=>x.k===k)).map(k=>`<section><h2>${k}</h2><ul class="list">${l.filter(x=>x.k===k).sort((a,b)=>b.v-a.v).map(x=>{const p=x.cost&&k!==DEBT?add([{a:x.v},{a:-x.cost}]):null;return`<li><button class="row" data-edit="assets" data-id="${esc(x.id)}"><span>${esc(x.name)}<small>${[x.at,x.ref,x.who,'ณ '+dShort(x.asOf),p!==null&&(p<0?'ขาดทุน ':'กำไร ')+baht(Math.abs(p))].filter(Boolean).map(esc).join(' · ')}</small></span><b>${baht(x.v)}</b></button></li>`}).join('')}</ul></section>`).join('')},
+    $('assetBody').innerHTML=`<dl class="sum"><div><dt>สินทรัพย์รวม</dt><dd>${baht(A)}</dd></div><div><dt>หนี้สินรวม</dt><dd>${baht(B)}</dd></div><div><dt>ความมั่งคั่งสุทธิ</dt><dd>${baht(add([{a:A},{a:-B}]))}</dd></div></dl>${g.length?`<section><h2>สินทรัพย์อยู่ที่ไหนบ้าง</h2>${bars(g,'i')}</section>`:''}`+KINDS.filter(k=>l.some(x=>x.k===k)).map(k=>`<section><h2>${k}</h2><ul class="list">${l.filter(x=>x.k===k).sort((a,b)=>b.v-a.v).map(x=>{const p=x.cost&&k!==DEBT?add([{a:x.v},{a:-x.cost}]):null;return`<li><button class="row" data-edit="assets" data-id="${esc(x.id)}"><span>${esc(x.name)}<small>${[x.at,x.ref,x.who,x.asOf&&'ณ '+dShort(x.asOf),p!==null&&(p<0?'ขาดทุน ':'กำไร ')+baht(Math.abs(p))].filter(Boolean).map(esc).join(' · ')}</small></span><b>${baht(x.v)}</b></button></li>`}).join('')}</ul></section>`).join('')},
   insurance(){const l=rows('policies').sort((a,b)=>active(b)-active(a)||(a.due||'9')<(b.due||'9')&&-1||1),on=l.filter(active);
     if(!l.length){$('polBody').innerHTML=empty('หยิบเล่มกรมธรรม์มาเพิ่มทีละฉบับ ระบบจะรวมทุนประกัน เบี้ยต่อปี และเตือนงวดที่ใกล้ครบกำหนดในหน้านี้');return}
     const lim=new Date();lim.setDate(lim.getDate()+60);const due=on.filter(p=>p.due&&p.fq!=='s'&&p.due<=iso(lim));
@@ -255,8 +329,9 @@ function openForm(c,id,val={},extra={}){
 }
 const values=()=>Object.fromEntries(F[S.dlg.c].map(([k])=>[k,$('f-'+k).value]));
 function check(c,raw){const o={};for(const[k,l,t,r]of F[c]){const s=String(raw[k]??'').trim();if(!s){if(r)throw Error('กรอก'+l);continue}
-  if(t==='num'){const n=num(s);if(isNaN(n))throw Error(l+' ต้องเป็นตัวเลข');o[k]=n}else if(t==='date'){if(!okDate(s))throw Error(l+' ไม่ถูกต้อง');o[k]=s}else o[k]=s}
-  if(c==='tx'&&!o.a)throw Error('จำนวนเงินต้องมากกว่า 0');return o}
+  if(t==='num'){const n=num(s);if(isNaN(n))throw Error(l+' ต้องเป็นตัวเลข');o[k]=n}else if(t==='date'){if(!okDate(s))throw Error(l+' ไม่ถูกต้อง');if(+s.slice(0,4)>2400)throw Error(l+' ต้องใช้ปี ค.ศ.');o[k]=s}else o[k]=s}
+  if(c==='tx'&&!o.a)throw Error('จำนวนเงินต้องมากกว่า 0');
+  if(c==='tx'&&!LABEL.t[o.t]||c==='assets'&&!KINDS.includes(o.k))throw Error('ประเภทไม่ตรงกับตัวเลือก');if(c==='policies'&&!FREQ[o.fq])throw Error('งวดชำระไม่ตรงกับตัวเลือก');return o}
 const nextDue=p=>{const d=at(p.due),n=new Date(d.getFullYear(),d.getMonth()+12/FREQ[p.fq][1],1),last=new Date(n.getFullYear(),n.getMonth()+1,0).getDate();n.setDate(Math.min(p.day||d.getDate(),last));return iso(n)};
 async function guard(btn,f){if(btn.disabled)return;btn.disabled=true;try{need();await f()}finally{btn.disabled=false}}
 
@@ -264,24 +339,22 @@ $('entry').addEventListener('submit',async e=>{e.preventDefault();
   const a=num($('amt').value),c=S.cat==='+'?$('newCat').value.trim():S.cat;
   if(!(a>0)){toast('ใส่จำนวนเงินเป็นตัวเลขมากกว่า 0');$('amt').focus();return}
   if(!c){toast('เลือกหมวดก่อนบันทึก');return}
-  fresh();const id=uid(),x={d:S.cur,t:S.type,c,a};if($('memo').value.trim())x.n=$('memo').value.trim();
-  try{await guard(e.submitter||$('entry').querySelector('.go'),()=>saveTx(id,x));for(const i of['amt','memo','newCat'])$(i).value='';S.cat='';drawCats();toast(`บันทึก ${c} ${baht(a)} บาทแล้ว`,()=>dropTx(id,x.d))}catch(e){toast(store?why(e):e.message)}
+  fresh();const id=S.pend||=uid(),x={d:S.cur,t:S.type,c,a};if($('memo').value.trim())x.n=$('memo').value.trim();
+  try{await guard(e.submitter||$('entry').querySelector('.go'),()=>saveTx(id,x));for(const i of['amt','memo','newCat'])$(i).value='';S.cat='';S.pend=null;drawCats();toast(`บันทึก ${c} ${baht(a)} บาทแล้ว`,()=>put('tx',id,null))}catch(e){toast(why(e))}
 });
 $('form').addEventListener('submit',async e=>{e.preventDefault();const{c,id,extra}=S.dlg;let o;
   try{o=check(c,values())}catch(x){$('err').textContent=x.message;return}
   try{await guard($('form').querySelector('.go'),async()=>{
-    if(c==='tx'){const old=id&&items().find(x=>x.id===id),n=id||extra.newId||(extra.newId=uid());if(old?.p||extra.pay)o.p=old?.p||extra.pay;
-      if(!o.n&&old?.n)o.n=null; // update รวมฟิลด์เดิม จึงต้องล้างให้ชัดเจน
-      await saveTx(n,o);if(old&&old.d.slice(0,7)!==o.d.slice(0,7))await dropTx(id,old.d);
-      const p=extra.pay&&D.policies[extra.pay];if(p?.due&&p.due===extra.due)await store.put('policies',extra.pay,{...p,due:nextDue(p)});
-    }else{if(o.due){const old=id&&D[c][id];o.day=old?.due===o.due&&old.day||+o.due.slice(8)}await store.put(c,id||extra.newId||(extra.newId=uid()),o)}
-  });closeForm();toast('บันทึกแล้ว')}catch(x){$('err').textContent=store?why(x):x.message}
+    if(c==='tx'){const old=id&&D.tx[id],n=id||extra.newId||(extra.newId=uid());if(old?.p||extra.pay)o.p=old?.p||extra.pay;
+      const p=extra.pay&&D.policies[extra.pay],ops=[{c,id:n,v:o}];if(p?.due&&p.due===extra.due)ops.push({c:'policies',id:extra.pay,v:{...p,due:nextDue(p)}});
+      need();await store.commit(ops);
+    }else{if(o.due){const old=id&&D[c][id];o.day=old?.due===o.due&&old.day||+o.due.slice(8)}await put(c,id||extra.newId||(extra.newId=uid()),o)}
+  });closeForm();toast('บันทึกแล้ว')}catch(x){$('err').textContent=why(x)}
 });
 function closeForm(){S.dlg=null;$('dlg').close()}
 $('cancel').onclick=closeForm;$('dlg').addEventListener('close',()=>S.dlg=null);
 $('del').onclick=async()=>{const{c,id}=S.dlg;try{await guard($('del'),async()=>{
-  if(c==='tx'){const old=items().find(x=>x.id===id);if(old){const{id:_,...x}=old;await dropTx(id,x.d);closeForm();toast('ลบรายการแล้ว',()=>saveTx(id,x))}else closeForm()}
-  else{const x=D[c][id];await store.put(c,id,null);closeForm();toast('ลบรายการแล้ว',x&&(()=>store.put(c,id,x)))}})}catch(e){$('err').textContent=why(e)}};
+  const x=D[c][id];await put(c,id,null);closeForm();toast('ลบรายการแล้ว',x&&(()=>put(c,id,x)))})}catch(e){$('err').textContent=why(e)}};
 $('toast').lastChild.onclick=async()=>{const f=undoFn;$('toast').hidden=true;try{await f?.();toast('เลิกทำแล้ว')}catch(e){toast(why(e))}};
 
 /* ---------- ปุ่มและการนำทาง ---------- */
@@ -311,15 +384,14 @@ async function save(name,data,type){
 }
 const cell=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
 $('csv').onclick=()=>save('income-expense-'+today()+'.csv','\ufeff'+[['วันที่','ประเภท','หมวด','จำนวนเงิน','บันทึก'].map(cell).join(','),...items().reverse().map(x=>[x.d,x.t==='in'?'รายรับ':'รายจ่าย',x.c,x.a,x.n].map(cell).join(','))].join('\r\n'),'text/csv');
-$('backup').onclick=()=>save('myasset-backup-'+today()+'.json',JSON.stringify({app:'myasset',v:1,...D}),'application/json');
+$('backup').onclick=()=>save('myasset-backup-'+today()+'.json',JSON.stringify({app:'myasset',v:2,...D}),'application/json');
 $('restore').onclick=()=>$('file').click();
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
-  let o;const txs={},recs=[];
-  try{o=JSON.parse(await f.text());if(o.app!=='myasset')throw 0;const okId=i=>{if(!/^[\w-]{1,60}$/.test(i))throw 0};
-    for(const m of Object.values(o.tx||{}))for(const[id,x]of Object.entries(m)){if(!x)continue;okId(id);const y=check('tx',x);if(!['in','out'].includes(y.t))throw 0;if(x.p)y.p=String(x.p);(txs[y.d.slice(0,7)]??={})[id]=y}
-    for(const c of['assets','policies'])for(const[id,x]of Object.entries(o[c]||{})){okId(id);const y=check(c,x);if(c==='policies'&&!FREQ[y.fq]||c==='assets'&&!KINDS.includes(y.k))throw 0;if(+x.day)y.day=+x.day;recs.push([c,id,y])}
+  const recs=[];
+  try{const o=JSON.parse(await f.text());if(o.app!=='myasset')throw 0;
+    for(const c in D)for(const[id,x]of Object.entries(c==='tx'?flat(o.tx):o[c]||{})){if(!/^[\w-]{1,60}$/.test(id))throw 0;const y=check(c,x);if(x.p)y.p=String(x.p);if(+x.day)y.day=+x.day;recs.push({c,id,v:y})}
   }catch{toast('ไฟล์นี้ไม่ใช่ไฟล์สำรองที่ใช้ได้ ไม่มีข้อมูลใดถูกเปลี่ยน');return}
-  try{await guard($('restore'),async()=>{for(const m in txs)await store.tx(m,txs[m]);for(const r of recs)await store.put(...r)});toast('กู้คืนข้อมูลแล้ว')}catch(x){toast(store?'กู้คืนได้ไม่ครบ กดกู้คืนไฟล์เดิมซ้ำได้':x.message)}
+  try{await guard($('restore'),async()=>{for(let i=0;i<recs.length;i+=300)await store.commit(recs.slice(i,i+300))});toast('กู้คืนข้อมูลแล้ว')}catch(x){toast('กู้คืนได้ไม่ครบ กดกู้คืนไฟล์เดิมซ้ำได้: '+why(x))}
 };
 
 /* ---------- เริ่ม และจำสิ่งที่พิมพ์ค้างเมื่อหน้าอัปเดต ---------- */
