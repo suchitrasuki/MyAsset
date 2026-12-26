@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>บัญชีและสินทรัพย์ของเรา</title>
 <meta name="claude:search" content="สมุดบัญชีรายรับรายจ่ายส่วนตัวภาษาไทยที่บันทึกลง Google Sheet จดรายวัน ดูสรุปรายเดือนและรายปี พร้อมทะเบียนสินทรัพย์ หนี้สิน และกรมธรรม์ประกันชีวิตและสุขภาพ. A Thai personal finance tracker: expense ledger, net worth and insurance policy register, with a blue header, five tabs, entry forms and bar charts.">
+<meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap">
 <style>
@@ -76,6 +77,7 @@ tfoot td{font-weight:600}
 dialog{border:0;border-radius:14px;background:var(--bg);color:var(--ink);width:min(640px,calc(100vw - 24px));max-height:90vh;padding:20px;overflow:auto}
 dialog::backdrop{background:#0009}
 #fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:16px}.wide{grid-column:1/-1}
+#gate{background:var(--panel);border-radius:12px;padding:18px;margin:0 0 24px;display:grid;gap:12px;max-width:560px}#gate h2,#gate p{margin:0}#gate p:empty{display:none}
 #warn{background:var(--panel);border-radius:12px;padding:14px 18px;margin:0 0 20px;white-space:pre-line}
 footer a{display:inline-flex;align-items:center;min-height:44px;color:var(--act)}
 #err{color:var(--out);margin:0 0 10px}
@@ -95,6 +97,12 @@ footer{border-top:1px solid var(--line);padding-block:20px 48px}
   </nav>
 </div></header>
 <main class="wrap">
+  <form id="gate" hidden novalidate>
+    <h2>เปิดข้อมูลจาก Google Sheet</h2>
+    <p id="gateMsg" role="alert"></p>
+    <label id="sheetL">ลิงก์ Google Sheet<input id="sheetUrl" inputmode="url" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
+    <button class="go">เข้าสู่ระบบด้วย Google</button>
+  </form>
   <p id="warn" role="alert" hidden></p>
   <div id="v-day">
     <div class="step"><button class="sq" data-step="-1" aria-label="วันก่อนหน้า">‹</button><h2 id="dayT"></h2><input type="date" id="dayPick" aria-label="เลือกวันที่"><button data-today>วันนี้</button><button class="sq" data-step="1" aria-label="วันถัดไป">›</button></div>
@@ -123,7 +131,7 @@ footer{border-top:1px solid var(--line);padding-block:20px 48px}
   <div id="v-assets" hidden><div class="step"><h2>สินทรัพย์และหนี้สิน</h2><button class="go" data-new="assets">เพิ่มรายการ</button></div><div id="assetBody"></div></div>
   <div id="v-insurance" hidden><div class="step"><h2>ประกันชีวิตและสุขภาพ</h2><button class="go" data-new="policies">เพิ่มกรมธรรม์</button></div><div id="polBody"></div></div>
 </main>
-<footer><div class="wrap acts"><button id="reload" hidden>โหลดจากชีตใหม่</button><a id="open" target="_blank" rel="noopener" hidden>เปิด Google Sheet</a><button id="csv">ส่งออกรายรับรายจ่าย (CSV)</button><button id="backup">สำรองข้อมูลทั้งหมด</button><button id="restore">กู้คืนจากไฟล์สำรอง</button><input id="file" type="file" accept=".json,application/json" hidden></div></footer>
+<footer><div class="wrap acts"><button id="reload" hidden>โหลดจากชีตใหม่</button><a id="open" target="_blank" rel="noopener" hidden>เปิด Google Sheet</a><button id="swap" hidden>เปลี่ยนชีต</button><button id="logout" hidden>ออกจากระบบ</button><button id="csv">ส่งออกรายรับรายจ่าย (CSV)</button><button id="backup">สำรองข้อมูลทั้งหมด</button><button id="restore">กู้คืนจากไฟล์สำรอง</button><input id="file" type="file" accept=".json,application/json" hidden></div></footer>
 <dialog id="dlg" aria-labelledby="dlgT"><form id="form" novalidate><h2 id="dlgT"></h2><div id="fields"></div><p id="err" role="alert"></p><div class="acts"><button class="go">บันทึก</button><button type="button" id="cancel">ยกเลิก</button><button type="button" id="del" style="margin-left:auto">ลบ</button></div></form></dialog>
 <div id="toast" role="status" hidden><span></span><button type="button">เลิกทำ</button></div>
 <div id="tip" hidden></div>
@@ -187,8 +195,11 @@ const flat=t=>Object.fromEntries(Object.entries(t||{}).flatMap(([k,x])=>/^\d{4}-
 
 /* ---------- Google Sheet ---------- */
 const SV='Google Sheets';
-const DENIED=['server_not_connected','needs_reauth','not_in_manifest','consent_required','user_changed','blocked_by_policy','selection_required'];
-const explain=e=>e?.say||({selection_required:'เลือกบัญชี Google Sheets ที่เป็นเจ้าของชีต แล้วกดโหลดจากชีตใหม่',server_not_connected:'ยังไม่ได้เชื่อม Google Sheets ตรวจที่ Settings แล้ว Connectors ใน claude.ai',needs_reauth:'การเชื่อม Google Sheets หมดอายุ เชื่อมใหม่ที่ Settings แล้ว Connectors ใน claude.ai',not_in_manifest:'หน้านี้ยังไม่ได้รับอนุญาตให้ใช้ Google Sheets',consent_required:'หน้านี้ยังไม่ได้รับอนุญาตให้ใช้ Google Sheets',blocked_by_policy:'บัญชีนี้ใช้ Google Sheets จากหน้านี้ไม่ได้',tool_error:'Google Sheet ไม่รับคำสั่ง ตรวจว่าเลือกบัญชี Google ที่เป็นเจ้าของชีต',response_too_large:'ชีตมีข้อมูลมากเกินกว่าที่แอปจะโหลดได้ในครั้งเดียว'})[e?.code]||'ติดต่อ Google Sheet ไม่ได้ ลองอีกครั้ง';
+// ใช้เมื่อเปิดบน GitHub Pages: OAuth Client ID เป็นค่าสาธารณะ ไม่ใช่รหัสลับ ห้ามใส่ client secret
+const GOOGLE_CLIENT_ID='';
+const SCOPE='https://www.googleapis.com/auth/spreadsheets';
+const DENIED=['server_not_connected','needs_reauth','not_in_manifest','consent_required','user_changed','blocked_by_policy','selection_required','forbidden','not_found','api_off'];
+const explain=e=>e?.say||({login:'หมดเวลาเข้าสู่ระบบ กดเข้าสู่ระบบด้วย Google อีกครั้ง',popup:'หน้าต่างเข้าสู่ระบบไม่เปิดหรือถูกปิดไป ลองอีกครั้ง',scope:'ต้องติ๊กอนุญาตให้แก้ไข Google Sheets ในหน้าต่างเข้าสู่ระบบ',forbidden:'บัญชี Google นี้ไม่มีสิทธิ์อ่านหรือแก้ไขชีต',not_found:'ไม่พบชีตนี้ ตรวจลิงก์อีกครั้ง',api_off:'ยังไม่ได้เปิด Google Sheets API ในโปรเจกต์ Google Cloud',rate:'ใช้งานถี่เกินไป รอสักครู่แล้วลองใหม่',selection_required:'เลือกบัญชี Google Sheets ที่เป็นเจ้าของชีต แล้วกดโหลดจากชีตใหม่',server_not_connected:'ยังไม่ได้เชื่อม Google Sheets ตรวจที่ Settings แล้ว Connectors ใน claude.ai',needs_reauth:'การเชื่อม Google Sheets หมดอายุ เชื่อมใหม่ที่ Settings แล้ว Connectors ใน claude.ai',not_in_manifest:'หน้านี้ยังไม่ได้รับอนุญาตให้ใช้ Google Sheets',consent_required:'หน้านี้ยังไม่ได้รับอนุญาตให้ใช้ Google Sheets',blocked_by_policy:'บัญชีนี้ใช้ Google Sheets จากหน้านี้ไม่ได้',tool_error:'Google Sheet ไม่รับคำสั่ง ตรวจว่าเลือกบัญชี Google ที่เป็นเจ้าของชีต',response_too_large:'ชีตมีข้อมูลมากเกินกว่าที่แอปจะโหลดได้ในครั้งเดียว'})[e?.code]||'ติดต่อ Google Sheet ไม่ได้ ลองอีกครั้ง';
 const toSerial=d=>{const[y,m,q]=d.split('-').map(Number);return Date.UTC(y,m-1,q)/864e5+25569};
 const fromSerial=n=>new Date((n-25569)*864e5).toISOString().slice(0,10);
 const hash=t=>{let h=5381;for(const c of t)h=(h*33^c.codePointAt())>>>0;return h.toString(36)};
@@ -216,18 +227,56 @@ function cellOf(c,k,v){
   return{userEnteredValue:{stringValue:String(v)},userEnteredFormat:{numberFormat:{type:'TEXT'}}};
 }
 const FM='userEnteredValue,userEnteredFormat.numberFormat';
-function sheetStore(mcp,sid){
+// เรียก Sheets ผ่าน connector ของ Claude
+const viaClaude=(mcp,sid)=>async(t,o,w)=>{const x=await mcp.callTool(SV,t,{spreadsheetId:sid,...o},w?undefined:{cache:false}),p=x.payload;return p?.content&&!Array.isArray(p.content)?p.content:p||{}};
+// เรียก Sheets API โดยตรงด้วย token จาก Google Login
+const viaGoogle=(auth,sid)=>async(t,o,w,ask)=>{
+  const token=await auth.token(w||ask),u='https://sheets.googleapis.com/v4/spreadsheets/'+sid;
+  const url=t==='get_values'?`${u}/values/${encodeURIComponent(o.range)}`:t==='get_spreadsheet'?u+'?fields='+encodeURIComponent('sheets.properties'):u+':batchUpdate';
+  let x,j;try{x=await fetch(url,{method:w?'POST':'GET',headers:{Authorization:'Bearer '+token,...(w&&{'Content-Type':'application/json'})},body:w?JSON.stringify(o):undefined,cache:'no-store'});j=await x.json()}catch{throw{code:'server_unavailable'}}
+  if(x.ok)return j;
+  if(x.status===401){auth.clear();throw{code:'login'}}
+  throw{code:x.status===403?(/SERVICE_DISABLED|has not been used|is disabled/.test(JSON.stringify(j))?'api_off':'forbidden'):x.status===404?'not_found':x.status===429?'rate':x.status<500?'tool_error':'server_unavailable'};
+};
+function googleAuth(){
+  const K='myasset-token';let t=null,client,wait;
+  try{t=JSON.parse(sessionStorage.getItem(K))}catch{}
+  const valid=()=>t&&t.exp>Date.now()+60000;
+  const clear=()=>{t=null;try{sessionStorage.removeItem(K)}catch{}};
+  const lib=new Promise((ok,no)=>{const e=document.createElement('script');e.src='https://accounts.google.com/gsi/client';e.onload=ok;e.onerror=()=>no({say:'โหลดระบบเข้าสู่ระบบของ Google ไม่ได้ ตรวจอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่'});document.head.append(e)});
+  lib.catch(()=>{});
+  const request=async()=>{await lib;return new Promise((ok,no)=>{
+    client=google.accounts.oauth2.initTokenClient({client_id:GOOGLE_CLIENT_ID,scope:SCOPE,error_callback:()=>no({code:'popup'}),callback:x=>{
+      if(x.error)return no({code:'popup'});if(!google.accounts.oauth2.hasGrantedAllScopes(x,SCOPE))return no({code:'scope'});
+      t={v:x.access_token,exp:Date.now()+x.expires_in*1000};try{sessionStorage.setItem(K,JSON.stringify(t))}catch{}ok(t.v)}});
+    client.requestAccessToken({prompt:''})})};
+  return{valid,clear,async token(ask){if(valid())return t.v;if(!ask)throw{code:'login'};return wait??=request().finally(()=>wait=null)},
+    async out(){const v=t?.v;clear();if(v)await lib.then(()=>new Promise(ok=>{google.accounts.oauth2.revoke(v,ok);setTimeout(ok,2000)})).catch(()=>{})}};
+}
+function openGoogle(){
+  const K='myasset-sheet';let sid=null;try{sid=localStorage.getItem(K)}catch{}
+  const gate=msg=>{$('gate').hidden=false;$('gateMsg').textContent=msg||'';$('sheetL').hidden=!!sid};
+  if(!GOOGLE_CLIENT_ID){setStatus('ยังไม่ได้ตั้งค่าการเข้าสู่ระบบ Google');return}
+  const auth=googleAuth();
+  const begin=()=>{store=sheetStore(viaGoogle(auth,sid),sid,e=>e&&['login','popup','scope'].includes(e.code)?gate(explain(e)):$('gate').hidden=true);$('swap').hidden=$('logout').hidden=false};
+  $('gate').onsubmit=async e=>{e.preventDefault();const b=$('gate').querySelector('button');if(b.disabled)return;
+    if(!sid){const v=$('sheetUrl').value.trim(),m=v.match(/\/d\/([\w-]{20,})/)?.[1]||(/^[\w-]{20,}$/.test(v)?v:null);if(!m)return gate('วางลิงก์ของ Google Sheet ให้ครบ');sid=m;try{localStorage.setItem(K,sid)}catch{}}
+    b.disabled=true;try{await auth.token(true);if(store)store.refresh();else begin()}catch(x){gate(explain(x))}finally{b.disabled=false}};
+  $('swap').onclick=()=>{try{localStorage.removeItem(K)}catch{}location.reload()};
+  $('logout').onclick=async()=>{await auth.out();location.reload()};
+  if(sid&&auth.valid())begin();else{setStatus('ยังไม่ได้เข้าสู่ระบบ');gate()}
+}
+function sheetStore(call,sid,onAuth=()=>{}){
   let ids=null,busy=0,q=Promise.resolve(),last=0,err='',unsure=false;const bad={};
-  const call=async(t,o,w)=>{const x=await mcp.callTool(SV,t,{spreadsheetId:sid,...o},w?undefined:{cache:false});const p=x.payload;return p?.content&&!Array.isArray(p.content)?p.content:p||{}};
   const say=t=>setStatus(err||t||(busy?'กำลังบันทึก…':ready?'บันทึกใน Google Sheet':'กำลังโหลดจาก Google Sheet…'));
   const get=async c=>{const[tab,cols]=TAB[c],r=await call('get_values',{range:`'${tab}'!A:${String.fromCharCode(64+cols.length)}`});const p=parseTab(c,r.values);D[c]=p.out;bad[c]=p.bad;return p.pos};
   const warn=()=>{const l=Object.values(bad).flat();$('warn').hidden=!l.length;$('warn').textContent=l.length?`มี ${l.length} แถวในชีตที่แอปอ่านไม่ได้ จึงยังไม่รวมในยอดของแอป\n`+l.slice(0,5).join('\n')+(l.length>5?'\n…':''):''};
   const load=async()=>{
     if(!ids){const r=await call('get_spreadsheet',{fields:['sheets.properties']}),m=Object.fromEntries((r.sheets||[]).map(x=>[x.properties.title,x.properties.sheetId??0]));
       const miss=Object.values(TAB).find(([t])=>!(t in m));if(miss)throw{say:`ไม่พบแท็บ${miss[0]}ในชีต`};ids=Object.fromEntries(Object.entries(TAB).map(([c,[t]])=>[c,m[t]]))}
-    await Promise.all(Object.keys(D).map(get));ready=true;last=Date.now();err='';warn();
+    await Promise.all(Object.keys(D).map(get));ready=true;last=Date.now();err='';warn();onAuth();
   };
-  const fail=e=>{err=explain(e);if(e?.say||DENIED.includes(e?.code)){ready=false;for(const c in D)D[c]={}}};
+  const fail=e=>{err=explain(e);onAuth(e);if(e?.say||DENIED.includes(e?.code)){ready=false;for(const c in D)D[c]={}}};
   const line=f=>{const p=q.then(f);q=p.catch(()=>{});return p};
   const same=(a,b)=>!!a&&[...new Set([...Object.keys(a),...Object.keys(b)])].every(k=>(a[k]??'')===(b[k]??''));
   const write=async ops=>{
@@ -246,7 +295,7 @@ function sheetStore(mcp,sid){
     const reqs=[...upd,...Object.entries(app).map(([s,rows])=>({appendCells:{sheetId:+s,rows,fields:FM}})),...del.map(d=>({deleteDimension:{range:{sheetId:d.sheetId,dimension:'ROWS',startIndex:d.row,endIndex:d.row+1}}}))];
     if(reqs.length)try{await call('update_spreadsheet',{requests:reqs},1)}catch(e){
       // คำตอบหายระหว่างทาง: ดูในชีตก่อนว่าบันทึกไปแล้วหรือยัง จะได้ไม่ซ้ำ
-      if(e.code==='tool_error'||DENIED.includes(e.code))throw e;
+      if(['tool_error','login','popup','scope','rate'].includes(e.code)||DENIED.includes(e.code))throw e;
       unsure=true;await load();unsure=false;if(ops.every(o=>o.v?same(D[o.c][o.id],o.v):!D[o.c][o.id]))return;throw e}
     for(const{c,id,v}of ops)if(v)D[c][id]=v;else delete D[c][id];
   };
@@ -254,9 +303,11 @@ function sheetStore(mcp,sid){
   $('reload').hidden=$('open').hidden=false;$('open').href='https://docs.google.com/spreadsheets/d/'+sid+'/edit';$('reload').onclick=refresh;
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-last>30000)refresh()});
   refresh();
-  return{commit(ops){busy++;say();return line(()=>write(ops)).then(()=>{err=''}).catch(e=>{if(DENIED.includes(e?.code))fail(e);throw e}).finally(()=>{busy--;say();warn();draw()})}};
+  return{refresh,commit(ops){busy++;say();return line(()=>write(ops)).then(()=>{err='';onAuth()}).catch(e=>{if(DENIED.includes(e?.code)||e?.code==='login')fail(e);throw e}).finally(()=>{busy--;say();warn();draw()})}};
 }
 async function openStore(){
+  // ทดลองบนเครื่องตัวเองเก็บในเบราว์เซอร์ บนเว็บจริงใช้ Google Login
+  if(!window.claude?.use&&location.protocol==='https:'){openGoogle();draw();return}
   if(!window.claude?.use){try{store=localStore()}catch{setStatus('เบราว์เซอร์นี้ไม่ยอมให้เก็บข้อมูล')}draw();return}
   const slow=setTimeout(()=>setStatus('ยังเปิดการเชื่อมต่อไม่ได้ กำลังรอ…'),10000);
   const[db,user,mcp]=await Promise.all(['db','user','mcp'].map(n=>claude.use(n)));const id=await user?.id();clearTimeout(slow);
@@ -264,7 +315,7 @@ async function openStore(){
   // รหัสชีตเก็บเป็นค่าตั้งส่วนตัว ไม่อยู่ในโค้ด
   const sid=(await db.doc('data/users/'+id+'/settings').get()).data()?.sheet;
   if(!/^[\w-]{20,}$/.test(sid||'')){setStatus('ยังไม่ได้ผูก Google Sheet กับแอปนี้');return}
-  store=sheetStore(mcp,sid);
+  store=sheetStore(viaClaude(mcp,sid),sid);
 }
 const need=()=>{if(!store||!ready)throw{say:'ยังโหลดข้อมูลไม่เสร็จ รอสักครู่'}};
 const saveTx=(id,x)=>{need();return store.commit([{c:'tx',id,v:x}])};
